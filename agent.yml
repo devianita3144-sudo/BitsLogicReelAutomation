@@ -1,0 +1,167 @@
+name: Content Agent
+
+# Runs the Bitsnlogic content agent on GitHub's servers (no PC needed).
+# Trigger from your phone: GitHub app or github.com > Actions > "Content Agent" > Run workflow.
+# Safe by default: TEST MODE is ON unless the repository variable AGENT_LIVE is set to "yes".
+# In test mode nothing is uploaded or posted to YouTube.
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "What to run"
+        type: choice
+        default: plan
+        options: [plan, run, video_test, status, summary, tick, approve, step]
+      episode:
+        description: "Episode id, only for command=approve (example: e41)"
+        required: false
+        default: ""
+      step_name:
+        description: "Stage name, only for command=step (research hooks strategy script factcheck style video framecheck cover)"
+        required: false
+        default: ""
+      new_run:
+        description: "Start a fresh run today instead of resuming (plan only)"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "30 0 * * *" # 06:00 India time. GitHub may delay scheduled runs by several minutes.
+
+# One run at a time: the state branch must never be written by two runs together.
+concurrency:
+  group: content-agent
+  cancel-in-progress: false
+
+permissions:
+  contents: write # only used to push the agent-data branch
+
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      AGENT_RESEARCH_MODE: auto # api when YT_API_KEY exists, otherwise key-free rss
+      AGENT_TEST_MODE: ${{ vars.AGENT_LIVE == 'yes' && '0' || '1' }}
+      CMD: ${{ inputs.command || 'plan' }}
+      EPISODE: ${{ inputs.episode }}
+      STEP_NAME: ${{ inputs.step_name }}
+      NEW_RUN: ${{ inputs.new_run }}
+      REPO_PRIVATE: ${{ github.event.repository.private }}
+      REMOTE_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+      # Claude login: set ONE of these two secrets, not both.
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      YT_API_KEY: ${{ secrets.YT_API_KEY }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tech-shorts/package-lock.json
+
+      - name: Install dependencies and Claude Code CLI
+        run: |
+          npm ci --no-audit --no-fund
+          npm install -g @anthropic-ai/claude-code@2.1.333
+          claude --version
+
+      - name: Install the video engine (Remotion, bundled Chromium, voice tools)
+        run: |
+          (cd tech-shorts && npm ci --no-audit --no-fund)
+          command -v ffmpeg >/dev/null || sudo apt-get install -y -q ffmpeg
+          sudo apt-get install -y -q espeak-ng
+          ffmpeg -version | head -1
+
+      # Kokoro voice model (downloaded once, then cached). If this path is not where the model lands, it simply re-downloads each run.
+      - uses: actions/cache@v4
+        with:
+          path: tech-shorts/.cache/models
+          key: kokoro-model-v1
+
+      - name: Check which secrets are present (names only, never values)
+        id: check
+        run: |
+          for v in ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN YT_API_KEY YT_CLIENT_ID YT_CLIENT_SECRET YT_REFRESH_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
+            if [ -n "${!v}" ]; then echo "$v: set"; else echo "$v: not set"; fi
+          done
+          echo "Test mode: $AGENT_TEST_MODE (1 = nothing is published)"
+          if [ -n "$ANTHROPIC_API_KEY" ] && [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "::warning::Both ANTHROPIC_API_KEY and CLAUDE_CODE_OAUTH_TOKEN are set. Claude Code warns about this; keep only one."
+          fi
+          # The daily timer must not fail (and email you) every morning before a Claude login secret exists: it just skips.
+          if [ "${{ github.event_name }}" = "schedule" ] && [ -z "$ANTHROPIC_API_KEY" ] && [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "::notice::Daily run skipped: no Claude login secret yet (add ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN)."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$ANTHROPIC_API_KEY" ] && [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ] && [ "$CMD" != "status" ] && [ "$CMD" != "summary" ] && [ "$CMD" != "approve" ] && [ "$CMD" != "video_test" ]; then
+            echo "::error::No Claude login. Add the secret ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (repo Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - name: Restore state (agent-data branch)
+        run: bash scripts/ci-restore.sh
+
+      - name: Run the agent
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          # Empty secrets arrive as empty strings: unset them so they cannot confuse Claude Code.
+          for v in ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN YT_API_KEY YT_CLIENT_ID YT_CLIENT_SECRET YT_REFRESH_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
+            [ -z "${!v}" ] && unset "$v" || true
+          done
+          case "$CMD" in
+            video_test) (cd tech-shorts && node scripts/smoke.mjs) ;;
+            run)     node agent.mjs run ;;
+            plan)    if [ "$NEW_RUN" = "true" ]; then node agent.mjs plan --new; else node agent.mjs plan; fi ;;
+            tick)    node agent.mjs tick ;;
+            status)  node agent.mjs status ;;
+            summary) node agent.mjs summary ;;
+            approve)
+              [[ "$EPISODE" =~ ^e[0-9]+$ ]] || { echo "::error::episode must look like e41"; exit 1; }
+              node agent.mjs approve "$EPISODE"
+              node agent.mjs tick ;;
+            step)
+              [[ "$STEP_NAME" =~ ^(research|hooks|strategy|script|factcheck|style|video|framecheck|cover)$ ]] || { echo "::error::step_name must be one of: research hooks strategy script factcheck style video framecheck cover"; exit 1; }
+              node agent.mjs step "$STEP_NAME" ;;
+            *) echo "::error::unknown command"; exit 1 ;;
+          esac
+
+      - name: Summary for your phone (job summary + Telegram)
+        if: always()
+        run: |
+          for v in TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do [ -z "${!v}" ] && unset "$v" || true; done
+          { echo '```'; node agent.mjs summary --telegram; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Secret scan (blocks upload and state saving if anything secret-looking is found)
+        id: scan
+        if: always()
+        run: bash scripts/scan-secrets.sh data tech-shorts/out
+
+      # Videos, covers and the contact sheet, so you can watch them from your phone (Actions run page > Artifacts). In a PUBLIC repo anyone can download these.
+      - name: Upload videos and review sheets
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: videos-and-review
+          path: |
+            tech-shorts/out/*.mp4
+            tech-shorts/out/*-cover.jpg
+            tech-shorts/out/review/*.jpg
+            tech-shorts/out/*.json
+            tech-shorts/out/upload-queue/*
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Save state (agent-data branch)
+        if: always() && steps.scan.outcome == 'success'
+        run: bash scripts/ci-save.sh
