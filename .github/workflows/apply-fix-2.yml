@@ -1,0 +1,162 @@
+name: Apply fix 2
+
+# Fix 2: makes the natural (Kokoro) voice install reliably, applies a small patch on top of main, probes the voice,
+# runs all tests and a full-size video test, and updates main only if everything passed. Test mode only: nothing goes to YouTube.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-fix-2
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      AGENT_TEST_MODE: "1"
+      REMOTE_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+      PATCH_SHA: 427df2cacdfbd6eaa89e503e4f99afe8eb9c534ccfc0f2eed44198ed5a37f9c3
+      EXPECTED_FILES: "4"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Git identity
+        run: |
+          git config user.name "update-bot"; git config user.email "update-bot@users.noreply.github.com"
+
+      - name: Unpack the fix and check it is complete and undamaged
+        run: |
+          cat > fix.b64 <<'EOF_FIX_BLOB'
+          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
+          EOF_FIX_BLOB
+          base64 -d fix.b64 | gunzip > fix.patch
+          echo "$PATCH_SHA  fix.patch" | sha256sum -c -
+
+      - name: Apply the fix and verify the file list
+        run: |
+          git apply --check fix.patch
+          git apply fix.patch
+          count=0; missing=0
+          while IFS=$'\t' read -r _ _ path; do count=$((count+1)); [ -e "$path" ] || { echo "MISSING: $path"; missing=1; }; done < <(git apply --numstat fix.patch)
+          echo "fix lists $count files (expected $EXPECTED_FILES)"
+          [ "$count" = "$EXPECTED_FILES" ] && [ "$missing" = 0 ]
+          rm -f fix.b64 fix.patch
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        run: |
+          npm ci --no-audit --no-fund
+          (cd tech-shorts && npm ci --no-audit --no-fund)
+          command -v ffmpeg >/dev/null || sudo apt-get install -y -q ffmpeg
+          sudo apt-get install -y -q espeak-ng
+
+      - name: Natural voice probe (Kokoro) - install, then make the sample voice
+        continue-on-error: true
+        run: |
+          cd tech-shorts
+          { node scripts/ensure-kokoro.mjs; echo "ensure-kokoro exit code: $?"; } > /tmp/ci-kokoro-install.log 2>&1 || true
+          tail -25 /tmp/ci-kokoro-install.log
+          { TTS=kokoro node scripts/make-voice.mjs e00; echo "make-voice exit code: $?"; } > /tmp/ci-kokoro-voice.log 2>&1 || true
+          tail -25 /tmp/ci-kokoro-voice.log
+
+      - name: Tests (mock Claude, small test renders, test mode)
+        id: tests
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          node tests/run.mjs 2>&1 | tee /tmp/ci-tests.log
+
+      - name: Real video test (full size 1080x1920 with voice, music, captions)
+        id: smoke
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          (cd tech-shorts && node scripts/smoke.mjs) 2>&1 | tee /tmp/ci-smoke.log
+
+      - name: Secret scan
+        run: bash scripts/scan-secrets.sh . tech-shorts/out
+
+      - name: Save the branch; update main only if everything passed
+        run: |
+          git add -A
+          git diff --cached --quiet || git commit -q -m "Fix 2: natural voice (Kokoro) installs in its own folder, loader tests"
+          if [ "${{ steps.tests.outcome }}" = success ] && [ "${{ steps.smoke.outcome }}" = success ]; then
+            git push origin HEAD:main && echo "main updated"
+          else
+            echo "main NOT updated (tests: ${{ steps.tests.outcome }}, video test: ${{ steps.smoke.outcome }})"
+          fi
+
+      - name: Publish report to the ci-report branch (always)
+        if: always()
+        run: |
+          R=$(mktemp -d); mkdir -p "$R/fix2"
+          cp /tmp/ci-*.log tests/last-result.json "$R/fix2/" 2>/dev/null || true
+          cp tech-shorts/out/*.json tech-shorts/out/review/*.jpg tech-shorts/out/*-cover.jpg "$R/fix2/" 2>/dev/null || true
+          find tech-shorts/out -maxdepth 1 -name '*.mp4' -size -30M -exec cp {} "$R/fix2/" \; 2>/dev/null || true
+          bash scripts/scan-secrets.sh "$R" || { rm -rf "$R/fix2"; mkdir -p "$R/fix2"; echo "report removed: secret scan failed" > "$R/fix2/README.txt"; }
+          git -C "$R" init -q -b ci-report
+          git -C "$R" config user.name ci-report; git -C "$R" config user.email ci-report@users.noreply.github.com
+          git -C "$R" add -A; git -C "$R" commit -q -m "fix2 report $(date -u +%FT%TZ)"
+          git -C "$R" push -q -f "$REMOTE_URL" HEAD:ci-report
+
+      - name: Verdict
+        run: |
+          echo "tests: ${{ steps.tests.outcome }}   real video test: ${{ steps.smoke.outcome }}"
+          [ "${{ steps.tests.outcome }}" = success ] && [ "${{ steps.smoke.outcome }}" = success ]
