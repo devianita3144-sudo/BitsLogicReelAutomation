@@ -1,0 +1,55 @@
+
+=== make-voice ===
+/home/runner/work/BitsLogicReelAutomation/BitsLogicReelAutomation/tech-shorts/.cache/voice/e00/raw0.wav: No such file or directory
+  line 0: kokoro gave a broken clip (0.00s), using espeak-ng for this line
+/home/runner/work/BitsLogicReelAutomation/BitsLogicReelAutomation/tech-shorts/.cache/voice/e00/raw1.wav: No such file or directory
+  line 1: kokoro gave a broken clip (0.00s), using espeak-ng for this line
+/home/runner/work/BitsLogicReelAutomation/BitsLogicReelAutomation/tech-shorts/.cache/voice/e00/raw2.wav: No such file or directory
+  line 2: kokoro gave a broken clip (0.00s), using espeak-ng for this line
+/home/runner/work/BitsLogicReelAutomation/BitsLogicReelAutomation/tech-shorts/.cache/voice/e00/raw3.wav: No such file or directory
+  line 3: kokoro gave a broken clip (0.00s), using espeak-ng for this line
+/home/runner/work/BitsLogicReelAutomation/BitsLogicReelAutomation/tech-shorts/.cache/voice/e00/raw4.wav: No such file or directory
+  line 4: kokoro gave a broken clip (0.00s), using espeak-ng for this line
+/home/runner/work/BitsLogicReelAutomation/BitsLogicReelAutomation/tech-shorts/.cache/voice/e00/raw5.wav: No such file or directory
+  line 5: kokoro gave a broken clip (0.00s), using espeak-ng for this line
+/home/runner/work/BitsLogicReelAutomation/BitsLogicReelAutomation/tech-shorts/.cache/voice/e00/raw6.wav: No such file or directory
+  line 6: kokoro gave a broken clip (0.00s), using espeak-ng for this line
+/home/runner/work/BitsLogicReelAutomation/BitsLogicReelAutomation/tech-shorts/.cache/voice/e00/raw7.wav: No such file or directory
+  line 7: kokoro gave a broken clip (0.00s), using espeak-ng for this line
+/home/runner/work/BitsLogicReelAutomation/BitsLogicReelAutomation/tech-shorts/.cache/voice/e00/raw8.wav: No such file or directory
+  line 8: kokoro gave a broken clip (0.00s), using espeak-ng for this line
+/home/runner/work/BitsLogicReelAutomation/BitsLogicReelAutomation/tech-shorts/.cache/voice/e00/raw9.wav: No such file or directory
+  line 9: kokoro gave a broken clip (0.00s), using espeak-ng for this line
+/home/runner/work/BitsLogicReelAutomation/BitsLogicReelAutomation/tech-shorts/.cache/voice/e00/raw10.wav: No such file or directory
+  line 10: kokoro gave a broken clip (0.00s), using espeak-ng for this line
+/home/runner/work/BitsLogicReelAutomation/BitsLogicReelAutomation/tech-shorts/.cache/voice/e00/raw11.wav: No such file or directory
+  line 11: kokoro gave a broken clip (0.00s), using espeak-ng for this line
+/home/runner/work/BitsLogicReelAutomation/BitsLogicReelAutomation/tech-shorts/.cache/voice/e00/raw12.wav: No such file or directory
+  line 12: kokoro gave a broken clip (0.00s), using espeak-ng for this line
+voice: kokoro, 13 lines, 57.937s (sped up x1.03 to fit 58s)
+
+=== make-audio ===
+audio: bpm 98, mix ok
+
+=== sheet ===
+sheet: 13 frames -> out/review/e00.jpg
+
+=== check-frames ===
+frame check: CLEAN (13 frames)
+
+=== render ===
+render 0%
+render 10%
+render 20%
+render 30%
+render 40%
+render 50%
+render 60%
+render 70%
+render 80%
+render 90%
+render 100%
+rendered /home/runner/work/BitsLogicReelAutomation/BitsLogicReelAutomation/tech-shorts/out/e00-how-barcodes-work.mp4
+VIDEO OK: 58.0s, 1080x1920, 14.1 MB, audio -18.6 dB
+
+SMOKE OK: voice, music, scenes, frame check, render and video check all passed

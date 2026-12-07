@@ -1,0 +1,80 @@
+{
+ "when": "2026-12-07T12:26:40.430Z",
+ "results": [
+  {
+   "name": "syntax: every .mjs file parses",
+   "status": "PASS",
+   "s": 1
+  },
+  {
+   "name": "typescript: the Remotion project type-checks",
+   "status": "PASS",
+   "s": 2
+  },
+  {
+   "name": "unit: content checks catch invented text, wrong icons, fake numbers, repetition",
+   "status": "PASS",
+   "s": 0
+  },
+  {
+   "name": "unit: key-free research finds outliers and survives YouTube being unreachable (fixtures)",
+   "status": "PASS",
+   "s": 0
+  },
+  {
+   "name": "unit: Telegram approvals are never lost between episodes (mocked Telegram)",
+   "status": "PASS",
+   "s": 0
+  },
+  {
+   "name": "unit: replies drafted (not posted), 3-day analytics, hit->remix, flop->lesson, Telegram alerts, own-channel stats (mocked)",
+   "status": "PASS",
+   "s": 0
+  },
+  {
+   "name": "unit: hooks stage works when research finds real outliers (mock Claude), and ignores malformed hooks",
+   "status": "PASS",
+   "s": 0
+  },
+  {
+   "name": "voice: Kokoro loader works, and a broken Kokoro clip falls back to espeak for that line (stub engine)",
+   "status": "PASS",
+   "s": 6
+  },
+  {
+   "name": "safety: upload / reply / thumbnail are refused in test mode",
+   "status": "PASS",
+   "s": 0
+  },
+  {
+   "name": "safety: secret scanner flags keys/tokens and passes clean data",
+   "status": "PASS",
+   "s": 0
+  },
+  {
+   "name": "quality: final video check rejects a bad MP4 (wrong size, no audio)",
+   "status": "PASS",
+   "s": 0
+  },
+  {
+   "name": "MOCK-LLM pipeline: failure at fact-check is recorded and stops the run",
+   "status": "PASS",
+   "s": 0
+  },
+  {
+   "name": "MOCK-LLM pipeline: resume continues after the failed stage and builds voice, music, scenes, MP4, cover",
+   "status": "PASS",
+   "s": 100
+  },
+  {
+   "name": "MOCK-LLM pipeline: approval then publish in TEST MODE uploads nothing",
+   "status": "PASS",
+   "s": 0
+  },
+  {
+   "name": "MOCK-LLM pipeline: scene planner outage falls back to the built-in planner",
+   "status": "PASS",
+   "s": 4
+  }
+ ]
+}

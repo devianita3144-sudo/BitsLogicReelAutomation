@@ -1,0 +1,17 @@
+PASS  syntax: every .mjs file parses (1s)
+PASS  typescript: the Remotion project type-checks (2s)
+PASS  unit: content checks catch invented text, wrong icons, fake numbers, repetition (0s)
+PASS  unit: key-free research finds outliers and survives YouTube being unreachable (fixtures) (0s)
+PASS  unit: Telegram approvals are never lost between episodes (mocked Telegram) (0s)
+PASS  unit: replies drafted (not posted), 3-day analytics, hit->remix, flop->lesson, Telegram alerts, own-channel stats (mocked) (0s)
+PASS  unit: hooks stage works when research finds real outliers (mock Claude), and ignores malformed hooks (0s)
+PASS  voice: Kokoro loader works, and a broken Kokoro clip falls back to espeak for that line (stub engine) (6s)
+PASS  safety: upload / reply / thumbnail are refused in test mode (0s)
+PASS  safety: secret scanner flags keys/tokens and passes clean data (0s)
+PASS  quality: final video check rejects a bad MP4 (wrong size, no audio) (0s)
+PASS  MOCK-LLM pipeline: failure at fact-check is recorded and stops the run (0s)
+PASS  MOCK-LLM pipeline: resume continues after the failed stage and builds voice, music, scenes, MP4, cover (100s)
+PASS  MOCK-LLM pipeline: approval then publish in TEST MODE uploads nothing (0s)
+PASS  MOCK-LLM pipeline: scene planner outage falls back to the built-in planner (4s)
+
+15/15 passed
