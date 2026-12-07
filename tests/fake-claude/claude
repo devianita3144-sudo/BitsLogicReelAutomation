@@ -1,0 +1,20 @@
+#!/usr/bin/env node
+// MOCK LLM for tests only: a stand-in for the Claude CLI that returns canned JSON. Tests that use it prove orchestration, NOT the quality of real Claude output.
+const a=process.argv.slice(2); const get=(f)=>{const i=a.indexOf(f);return i>=0?a[i+1]:null};
+let inp=""; process.stdin.on("data",d=>inp+=d); process.stdin.on("end",()=>{
+ const schema=get("--json-schema")||""; let so=null;
+ const SAMPLE=["Every barcode you scan hides one surprising fact about how it works.","A scanner shines a thin red light across the black and white stripes.","Black stripes soak up the light. White gaps bounce it straight back.","The scanner doesn't see a picture. It just times the flashes.","Wide stripes, thin stripes, wide gaps: that timing turns into digits.","A standard [U P C|UPC] code holds twelve digits, and the last one is a check.","That check digit is math, so a smudged scan gets rejected instantly.","Here's the twist: the barcode never contains the price.","It only stores a number, like a name tag for the product.","The store's computer looks that number up and finds today's price.","That's why prices can change without reprinting a single label.","So the next time it beeps, you're hearing a quick database lookup.","And every beep starts the same way: a stripe, a gap, and a timer."];
+ if(process.env.STUB_FAIL && schema.includes('"flags"')){ console.log(JSON.stringify({is_error:true,result:"mock: simulated fact-check outage"})); return; }
+ if(process.env.STUB_NO_SCENES && schema.includes('"scenes"')){ console.log(JSON.stringify({is_error:true,result:"stub: scene planner offline"})); return; }
+ if(schema.includes('"scenes"') && !schema.includes('"ok"')){ const n=(inp.match(/^\d+: /gm)||[]).length; const T=["hook","icon","stack","bigNumber","flow","compare","twist"];
+   so={scenes:Array.from({length:n},(_,i)=>i===0?{type:"hook",text:"How barcodes really work"}:i===7?{type:"twist",text:"The barcode never holds the price"}:{type:"icon",icon:["bolt","clock","screen","cloud","lock"][i%5],text:"Scene "+i+" text"})}; }
+ else if(schema.includes('"line"') && schema.includes('"ok"')) so={lines:[{line:2,ok:false,problem:"icon does not match",scene:{type:"hook",text:"Black stripes soak up the light"}},{line:3,ok:true}]};
+ else if(schema.includes('"replies"')) { const ids=[...inp.matchAll(/\[([\w-]+)\]/g)].map(m=>m[1]); so={replies:ids.map((id,i)=>({id,skip:i===1,reply:"Thanks for watching!"}))}; }
+ else if(schema.includes('"lesson"')) so={lesson:"Open with the surprising fact, not the question."};
+ else if(schema.includes('"hooks"')) so={hooks:[{hook:"You never see the price in a barcode",type:"Fact"},{hook:"A barcode is just a timer",type:"Claim"},{hook:"The scanner reads white, not black",type:"Twist"}]};
+ else if(schema.includes('"twist"')) so={topic:"How barcodes actually work",angle:"laser reads gaps",twist:"it reads white, not black",why:"proven 10M"};
+ else if(schema.includes('"slug"')) so={slug:"how-barcodes-work",title:"How do barcodes work?",lines:SAMPLE};
+ else if(schema.includes('"flags"')) so={pass:true,flags:[],sources:["https://example.org"]};
+ else if(schema.includes('"coverLine"')) so={title:"How barcodes really work",description:"The scanner never sees the price.\n#shorts #tech",tags:["barcode","how it works","tech"],coverLine:7,pinnedComment:"Did you know this?"};
+ console.log(JSON.stringify({is_error:false,result:"ok",structured_output:so,total_cost_usd:0.01}));
+});

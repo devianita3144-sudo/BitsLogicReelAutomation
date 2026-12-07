@@ -6,33 +6,105 @@ import { execFileSync } from "node:child_process";
 import { ask, work } from "./lib/llm.mjs";
 import { cfg, ROOT, DATA, hookBank, contentMap, lessons, posted, readJSON, writeJSON } from "./lib/store.mjs";
 import * as yt from "./lib/youtube.mjs";
+import * as ytfree from "./lib/ytfree.mjs";
 import * as tg from "./lib/telegram.mjs";
 
 const prompt = (name, vars) =>
   readFileSync(join(ROOT, "prompts", name + ".md"), "utf8").replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? "");
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
 const P = () => resolve(ROOT, cfg().video.project); // tech-shorts folder
-const scriptsPath = () => join(P(), "src/scripts.json");
+// Built-in video engine (tech-shorts/ in this repo). Used whenever its files exist; a different tech-shorts folder without them keeps the old flow where Claude Code builds each episode by hand.
+export const hasEngine = () => existsSync(join(P(), "scripts/make-voice.mjs")) && existsSync(join(P(), "src/Episode.tsx"));
+// With the built-in engine the scripts live in data/ so they persist between GitHub Actions runs (data/ is saved to the agent-data branch).
+export const scriptsPath = () => (hasEngine() ? join(DATA, "scripts.json") : join(P(), "src/scripts.json"));
+const eng = (name, args, stdio = "inherit") => { process.env.SCRIPTS_FILE = scriptsPath(); return execFileSync("node", [`scripts/${name}.mjs`, ...args], { cwd: P(), stdio }); };
+const SCENE_ICONS = ["bolt", "wifi", "lock", "cloud", "clock", "chip", "screen", "wave", "magnet", "question"];
+const SCENE_SCHEMA = { type: "object", required: ["scenes"], properties: { scenes: { type: "array", items: { type: "object", required: ["type"], properties: {
+  type: { type: "string", enum: ["hook", "bigNumber", "flow", "compare", "icon", "stack", "twist"] }, text: { type: "string" }, sub: { type: "string" }, number: { type: "string" }, label: { type: "string" },
+  items: { type: "array", items: { type: "string" } }, left: { type: "string" }, right: { type: "string" }, icon: { type: "string", enum: SCENE_ICONS }, chapter: { type: "string" } } } } } };
 const words = (lines) => lines.join(" ").replace(/\[([^|\]]+)\|[^\]]+\]/g, "$1").split(/\s+/).filter(Boolean).length;
 const shown = (lines) => lines.map((l, i) => `${i}: ${l}`).join("\n");
 
 // 1. RESEARCH: last N uploads of each niche channel -> outliers (views >= multiple x that channel's median)
 // mode "browser": Claude opens YouTube in Chrome and reads the numbers off the pages (no API key needed).
 // mode "api": YouTube Data API (needs YT_API_KEY).
+// Key-free research (research.mode "rss", or "auto" when there is no YT_API_KEY): the public search page finds channels with popular Shorts-length videos,
+// each channel's public RSS feed gives its recent uploads with view counts, and a video at >= outlierMultiple x the channel's median is an outlier.
+async function researchRss(s) {
+  const c = cfg().research, found = [], ids = new Map();
+  const known = readJSON(discoveredPath(), []).filter((d) => d.keep !== false && d.channelId);
+  for (const d of known) ids.set(d.channelId, d.handle);
+  let searched = 0;
+  for (const q of c.searches.slice(0, 3)) {
+    try { for (const v of await ytfree.searchVideos(q)) if (!ids.has(v.channelId) && ids.size < c.maxDiscover + known.length) ids.set(v.channelId, v.channel); searched++; }
+    catch (e) { s.note(`research: search "${q}" failed: ${e.message}`); }
+  }
+  const discovered = readJSON(discoveredPath(), []);
+  for (const [channelId, name] of ids) {
+    try {
+      const f = await ytfree.channelFeed(channelId);
+      if (!discovered.some((d) => d.channelId === channelId)) discovered.push({ handle: name || f.title, channelId, why: "found by search (rss mode)", found: s.date });
+      const norm = median(f.videos.map((v) => v.views)) || 1;
+      for (const v of f.videos) if (v.views >= norm * c.outlierMultiple) found.push({ id: v.id, title: v.title, views: v.views, channel: f.title, multiple: +(v.views / norm).toFixed(1) });
+      s.note(`research: ${f.title}: ${f.videos.length} videos, normal ${norm.toLocaleString()} views`);
+    } catch (e) { s.note(`research: channel ${channelId} failed: ${e.message}`); }
+  }
+  writeJSON(discoveredPath(), discovered);
+  await ownStatsRss(s);
+  s.outliers = found.sort((a, b) => b.multiple - a.multiple).slice(0, 12);
+  s.note(s.outliers.length ? `research: ${s.outliers.length} outliers (no API key needed): ` + s.outliers.slice(0, 4).map((o) => `"${o.title}" ${o.multiple}x`).join(", ")
+    : `research: no outliers found${searched ? "" : " (YouTube search pages unreachable)"}; strategy falls back to the content map`);
+}
+
+// Our own channel's recent uploads + views from its public RSS feed: feeds "our normal" into strategy and the 3-day analytics check (no login needed).
+async function ownStatsRss(s) {
+  if (!cfg().myChannel || /REPLACE/.test(cfg().myChannel)) return;
+  try {
+    const idFile = join(DATA, "own-channel.json");
+    let own = readJSON(idFile, null);
+    if (!own?.id || own.handle !== cfg().myChannel) { own = { handle: cfg().myChannel, id: await ytfree.channelIdFromHandle(cfg().myChannel) }; if (own.id) writeJSON(idFile, own); }
+    if (!own.id) return s.note(`research: could not find the channel id for ${cfg().myChannel}`);
+    const f = await ytfree.channelFeed(own.id);
+    if (!f.videos.length) return;
+    const med = median(f.videos.map((v) => v.views)) || 1;
+    writeJSON(channelStatsPath(), { date: s.date, median: med, shorts: f.videos.map((v) => ({ title: v.title, views: v.views, multiple: +(v.views / med).toFixed(2) })) });
+    s.note(`research: our channel: ${f.videos.length} recent uploads, normal ${med.toLocaleString()} views`);
+  } catch (e) { s.note(`research: our channel stats failed: ${e.message}`); }
+}
+
 export async function research(s) {
   const c = cfg().research;
-  if ((c.mode || "browser") === "browser") return researchBrowser(s);
+  const mode = c.mode === "auto" ? (yt.hasKey() ? "api" : "rss") : c.mode || "browser";
+  if (mode === "browser") return researchBrowser(s);
+  if (mode === "rss") return researchRss(s);
   if (!yt.hasKey()) { s.note("research: no YT_API_KEY, skipped (strategy will use the content map only)"); s.outliers = []; return; }
-  const found = [];
+  const found = [], chans = [];
   for (const h of c.channels.filter((x) => !x.includes("REPLACE"))) {
+    try { chans.push(await yt.channelByHandle(h)); } catch (e) { s.note(`research: ${h} failed: ${e.message}`); }
+  }
+  // No fixed channel list (or room left): discover niche channels from the configured searches.
+  if (chans.length < c.maxDiscover) {
+    const discovered = readJSON(discoveredPath(), []);
+    const ids = new Set(discovered.filter((d) => d.keep !== false && d.channelId).map((d) => d.channelId));
+    for (const q of c.searches.slice(0, 3)) {
+      try { for (const id of await yt.searchChannelIds(q, 10)) ids.add(id); } catch (e) { s.note(`research: search "${q}" failed: ${e.message}`); }
+    }
+    const have = new Set(chans.map((x) => x.id));
+    const extra = await yt.channelsByIds([...ids].filter((id) => !have.has(id)).slice(0, c.maxDiscover - chans.length)).catch((e) => { s.note(`research: channel lookup failed: ${e.message}`); return []; });
+    for (const ch of extra) {
+      chans.push(ch);
+      if (!discovered.some((d) => d.channelId === ch.id)) discovered.push({ handle: ch.handle, channelId: ch.id, why: "found by search (api mode)", found: s.date });
+    }
+    writeJSON(discoveredPath(), discovered);
+  }
+  for (const ch of chans) {
     try {
-      const ch = await yt.channelByHandle(h);
       let vids = await yt.lastUploads(ch.uploads, c.lastN);
       if (c.shortsOnly) vids = vids.filter((v) => v.seconds <= c.maxSeconds);
       const norm = median(vids.map((v) => v.views)) || 1;
       for (const v of vids) if (v.views >= norm * c.outlierMultiple) found.push({ ...v, channel: ch.title, multiple: +(v.views / norm).toFixed(1) });
       s.note(`research: ${ch.title}: ${vids.length} videos, normal ${norm.toLocaleString()} views`);
-    } catch (e) { s.note(`research: ${h} failed: ${e.message}`); }
+    } catch (e) { s.note(`research: ${ch.title} failed: ${e.message}`); }
   }
   s.outliers = found.sort((a, b) => b.multiple - a.multiple).slice(0, 12);
   s.note(`research: ${s.outliers.length} outliers: ` + s.outliers.slice(0, 4).map((o) => `"${o.title}" ${o.multiple}x`).join(", "));
@@ -176,11 +248,26 @@ export function style(s) {
 export async function video(s) {
   const S = readJSON(scriptsPath(), {});
   if (!s.episode) {
-    const n = Math.max(...Object.keys(S).map((k) => +k.slice(1))) + 1;
+    const n = Math.max(0, ...Object.keys(S).map((k) => +k.slice(1)).filter(Number.isFinite)) + 1;
     s.episode = "e" + String(n).padStart(2, "0");
   }
   S[s.episode] = { slug: s.script.slug, title: s.script.title, lines: s.script.lines };
   writeJSON(scriptsPath(), S);
+  if (hasEngine()) {
+    s.note(`video: ${s.episode} saved, building voice, music and scenes with the built-in engine...`);
+    let plan = [];
+    try {
+      const flags = Object.keys(s.style.flags).length ? `Visual experiment flags are applied by the renderer: ${JSON.stringify(s.style.flags)}. ${s.style.flags.chapters ? "Fill chapter labels." : ""}` : "";
+      const r = await ask(prompt("scenes", { channel: cfg().channel, flags, lines: s.script.lines.map((l, i) => `${i}: ${l.replace(/\[[^|\]]+\|([^\]]+)\]/g, "$1")}`).join("\n") }), { schema: SCENE_SCHEMA });
+      plan = r.scenes;
+      if (plan.length !== s.script.lines.length) s.note(`video: scene planner returned ${plan.length} scenes for ${s.script.lines.length} lines, the built-in planner fills the gaps`);
+    } catch (e) { s.note(`video: scene planner failed (${e.message.slice(0, 100)}), using the built-in planner`); }
+    writeJSON(join(P(), "src/scenes", s.episode + ".json"), { style: s.style.flags, scenes: plan });
+    eng("make-voice", [s.episode]);
+    eng("make-audio", [s.episode]);
+    s.note(`video: ${s.episode} voice, music and scene plan ready`);
+    return;
+  }
   s.note(`video: ${s.episode} added to tech-shorts/src/scripts.json, building (this takes a while)...`);
   const flags = Object.keys(s.style.flags).length ? `Set these EpisodeDef flags: ${JSON.stringify(s.style.flags)}.` : "No experiment flags.";
   await work(`Build episode ${s.episode} ("${s.script.title}") end to end, following HOW-THE-VIDEOS-ARE-MADE.txt exactly (read Part A first, and read two recent episodes such as src/ep/e39.tsx and src/ep/e40.tsx for the current style).
@@ -192,6 +279,7 @@ Do not render the final MP4. Finish with one line: DONE ${s.episode}.`, { cwd: P
 
 // 8. FRAME CHECK: a second, fresh pair of eyes on the contact sheet before rendering
 export async function framecheck(s) {
+  if (hasEngine()) return framecheckEngine(s);
   for (let round = 0; !s.frameChecked && round < cfg().video.maxFixRounds; round++) {
     execFileSync("node", ["scripts/sheet.mjs", s.episode, "36"], { cwd: P(), stdio: "ignore" });
     const verdict = await work(`You are the frame checker. Open out/review/${s.episode}.jpg (a contact sheet of video ${s.episode}) and src/scripts.json (${s.episode}).
@@ -210,6 +298,56 @@ If you find problems, fix them in src/ep/${s.episode}.tsx, run npx tsc --noEmit,
   s.note(`render: ${s.videoFile} (${(statSync(s.videoFile).size / 1e6).toFixed(1)} MB)`);
 }
 
+// Claude looks at the contact sheet and judges meaning (wrong visuals, irrelevant scenes, bad captions); fixes are applied as scene replacements and re-checked.
+const REVIEW_SCHEMA = { type: "object", required: ["lines"], properties: { lines: { type: "array", items: { type: "object", required: ["line", "ok"], properties: {
+  line: { type: "integer" }, ok: { type: "boolean" }, problem: { type: "string" }, scene: SCENE_SCHEMA.properties.scenes.items } } } } };
+async function semanticReview(s) {
+  const ep = s.episode;
+  try {
+    const data = readJSON(join(P(), "public/data", ep + ".json"));
+    const lines = data.lines.map((l, i) => `${i}: "${l.text}" -> ${JSON.stringify(data.scenes[i])}`).join("\n");
+    const r = await ask(prompt("review", { sheet: `out/review/${ep}.jpg`, lines }), { schema: REVIEW_SCHEMA, tools: "Read", cwd: P() });
+    const bad = (r.lines || []).filter((x) => !x.ok && x.scene && x.line >= 0 && x.line < data.scenes.length);
+    s.note(`semantic review: ${bad.length ? bad.map((x) => `line ${x.line} (${(x.problem || "").slice(0, 60)})`).join("; ") : "all scenes OK"}`);
+    if (!bad.length) return;
+    const scenes = data.scenes.slice();
+    for (const x of bad) scenes[x.line] = x.scene;
+    writeJSON(join(P(), "src/scenes", ep + ".json"), { style: data.style, scenes });
+    eng("sheet", [ep, "36"], "ignore");
+    eng("check-frames", [ep, "--fix"], "ignore"); // the rule checks re-validate whatever Claude proposed (assemble drops unusable scenes)
+    eng("sheet", [ep, "36"], "ignore");
+    eng("check-frames", [ep], "ignore");
+    const v = readJSON(join(P(), "out/review", ep + ".verdict.json"));
+    s.note(`semantic review applied, re-check: ${v.clean ? "CLEAN" : v.issues.filter((i) => i.severity !== "warn").map((i) => `line ${i.line} ${i.kind}`).join(", ")}`);
+  } catch (e) { s.note("semantic review skipped (" + e.message.slice(0, 100) + ")"); }
+}
+
+// Built-in engine: measured frame check (blank scenes, missing captions, repeated scenes) with automatic scene swaps, optional Claude visual review, then render + final MP4 check.
+async function framecheckEngine(s) {
+  const R = cfg().video.maxFixRounds ?? 2, ep = s.episode;
+  const vfile = join(P(), "out/review", ep + ".verdict.json");
+  for (let round = 0; !s.frameChecked && round <= R; round++) {
+    eng("sheet", [ep, "36"], "ignore");
+    eng("check-frames", [ep, ...(round < R ? ["--fix"] : [])], "ignore");
+    const v = readJSON(vfile);
+    s.note(`framecheck round ${round + 1}: ${v.clean ? "CLEAN" : v.issues.map((i) => `line ${i.line} ${i.kind}`).join(", ") + (v.fixed?.length ? " (scenes swapped automatically)" : "")}`);
+    if (v.clean || !v.fixed?.length) { if (!v.clean) s.note("framecheck: issues remain that cannot be fixed automatically; check the video before approving"); break; }
+  }
+  if (!s.frameChecked && cfg().video.semanticReview) await semanticReview(s);
+  s.frameChecked = true; s.save();
+  for (let attempt = 1; ; attempt++) {
+    try { eng("render", [ep]); break; }
+    catch (e) {
+      const vv = readJSON(join(P(), "out", ep + ".video-verdict.json"));
+      if (vv && !vv.ok) throw new Error("final video check failed: " + vv.issues.join("; "));
+      if (attempt >= 2) throw e;
+      s.note("render failed, retrying once...");
+    }
+  }
+  s.videoFile = join(P(), "out", `${ep}-${s.script.slug}.mp4`);
+  s.note(`render: ${s.videoFile} (${(statSync(s.videoFile).size / 1e6).toFixed(1)} MB), final video check passed`);
+}
+
 // 9. COVER + CAPTION: title, description, tags, pinned comment, best frame as cover
 export async function cover(s) {
   const r = await ask(prompt("caption", { channel: cfg().channel, script: shown(s.script.lines),
@@ -219,11 +357,14 @@ export async function cover(s) {
       tags: { type: "array", items: { type: "string" } }, coverLine: { type: "integer" }, pinnedComment: { type: "string" } } } });
   s.meta = r;
   try {
+    s.coverFile = join(P(), "out", `${s.episode}-cover.jpg`);
+    if (hasEngine()) eng("cover", [s.episode, String(r.coverLine)], "ignore");
+    else {
     const tm = readJSON(join(P(), "src/timing", s.episode + ".json"));
     const ln = tm.lines[Math.min(r.coverLine, tm.lines.length - 1)];
-    const frame = Math.round(((ln.s + ln.e) / 2) * 60);
-    s.coverFile = join(P(), "out", `${s.episode}-cover.jpg`);
+    const frame = Math.round(((ln.s + ln.e) / 2) * (tm.fps || 60));
     execFileSync("node", ["node_modules/@remotion/cli/remotion-cli.js", "still", "src/index.ts", `${s.episode}-${s.script.slug}`, s.coverFile, `--frame=${frame}`, "--log=error"], { cwd: P(), stdio: "ignore" });
+    }
   } catch (e) { s.note("cover: still failed (" + e.message.slice(0, 80) + "), continuing without"); }
   s.note(`cover+caption: "${r.title}"`);
 }
@@ -254,16 +395,18 @@ export function nextPostTime() {
   while (taken.has(d.toDateString())) d.setDate(d.getDate() + 1);
   return d.toISOString();
 }
+// Test mode (config publish.testMode or AGENT_TEST_MODE=1): nothing is uploaded or posted; a hand-upload pack is written instead.
+export const testMode = () => !!cfg().publish.testMode;
 export async function publish(s) {
   const at = nextPostTime();
-  if (cfg().publish.platforms.includes("youtube") && !yt.hasOAuth()) {
+  if (cfg().publish.platforms.includes("youtube") && (testMode() || !yt.hasOAuth())) {
     // No YouTube login yet: hand-upload pack (video + paste-ready metadata) instead of failing.
     const q = join(P(), "out", "upload-queue"); mkdirSync(q, { recursive: true });
     const base = `${s.episode}-${s.script.slug}`;
     copyFileSync(s.videoFile, join(q, base + ".mp4"));
     writeFileSync(join(q, base + ".txt"), `TITLE\n${s.meta.title}\n\nDESCRIPTION\n${s.meta.description}\n\nTAGS\n${s.meta.tags.join(", ")}\n\nPINNED COMMENT\n${s.meta.pinnedComment}\n\nSCHEDULE FOR\n${new Date(at).toLocaleString()}\nMade for kids: ${cfg().publish.madeForKids ? "Yes" : "No"}\n`);
     s.manualUpload = join(q, base + ".mp4");
-    s.note(`publish: no YouTube login, so upload by hand: ${s.manualUpload} (title, description and tags in ${base}.txt). Schedule for ${new Date(at).toLocaleString()}`);
+    s.note(`publish: ${testMode() ? "TEST MODE, nothing uploaded" : "no YouTube login"}, so upload by hand: ${s.manualUpload} (title, description and tags in ${base}.txt). Schedule for ${new Date(at).toLocaleString()}`);
   } else if (cfg().publish.platforms.includes("youtube")) {
     const id = await yt.upload(s.videoFile, { title: s.meta.title, description: s.meta.description, tags: s.meta.tags, publishAt: at, madeForKids: cfg().publish.madeForKids });
     if (s.coverFile && existsSync(s.coverFile)) await yt.setThumbnail(id, s.coverFile).catch(() => {});
@@ -292,8 +435,9 @@ export async function replies() {
         properties: { id: { type: "string" }, skip: { type: "boolean" }, reply: { type: "string" } } } } } } });
     for (const x of out.replies.filter((y) => !y.skip)) {
       const c = fresh.find((f) => f.id === x.id); if (!c) continue;
-      if (r.autoPost) await yt.reply(x.id, x.reply);
-      drafts.push({ id: x.id, video: p.title, comment: c.text, reply: x.reply, posted: r.autoPost, at: new Date().toISOString() });
+      const post = r.autoPost && !testMode();
+      if (post) await yt.reply(x.id, x.reply);
+      drafts.push({ id: x.id, video: p.title, comment: c.text, reply: x.reply, posted: post, at: new Date().toISOString() });
     }
     console.log(`  reply: ${p.title}: ${out.replies.filter((y) => !y.skip).length} replies ${r.autoPost ? "posted" : "drafted"}`);
   }
@@ -350,7 +494,7 @@ export function seed() {
   const map = contentMap.get();
   const S = readJSON(scriptsPath(), {});
   for (const [ep, v] of Object.entries(S)) if (!map.some((m) => m.episode === ep)) map.push({ topic: v.title, status: "made", episode: ep });
-  const proven = [["How touchscreens know where you touched", "14M views"], ["How barcodes actually work", "10M"], ["The year 2038 problem", "8.3M"],
+  const proven = [["How touchscreens know where you touched", "14M"], ["How barcodes actually work", "10M"], ["The year 2038 problem", "8.3M"],
     ["Undersea internet cables", "8.3M"], ["How vending machines check coins", "20M"], ["The illegal prime number", "11M"], ["What a USB killer does", "27M"],
     ["How 3D glasses work", "15M"], ["Hidden iPhone features", "34M"]];
   for (const [t, p] of proven) if (!map.some((m) => m.topic === t)) map.push({ topic: t, status: "proven", proof: p + " views on a Short" });

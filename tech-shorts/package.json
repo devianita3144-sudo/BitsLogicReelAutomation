@@ -1,0 +1,28 @@
+{
+  "name": "tech-shorts",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "Script -> voice + music + animated scenes -> 1080x1920 MP4, built with Remotion. Driven by the Content Agent.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.250",
+    "@remotion/cli": "4.0.250",
+    "@remotion/layout-utils": "4.0.250",
+    "@remotion/renderer": "4.0.250",
+    "@sparticuz/chromium": "158.0.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.250"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.12",
+    "typescript": "5.5.4"
+  },
+  "optionalDependencies": {
+    "kokoro-js": "1.2.1"
+  }
+}

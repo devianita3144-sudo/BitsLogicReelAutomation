@@ -1,0 +1,10 @@
+import assert from "node:assert";
+process.env.TELEGRAM_BOT_TOKEN = "x"; process.env.TELEGRAM_CHAT_ID = "1";
+const queue = [{ update_id: 10, callback_query: { id: "a", data: "ok:e41" } }, { update_id: 11, callback_query: { id: "b", data: "ok:e40" } }, { update_id: 12, callback_query: { id: "c", data: "edit:e42" } }, { update_id: 13, message: { chat: { id: 1 }, text: "make it shorter" } }];
+globalThis.fetch = async (url, o) => { const m = String(url).split("/").pop(), body = JSON.parse(o.body); return { json: async () => ({ ok: true, result: m === "getUpdates" ? queue.filter((u) => u.update_id >= body.offset) : {} }) }; };
+const tg = await import(new URL("../../lib/telegram.mjs", import.meta.url).pathname);
+assert.strictEqual(await tg.checkApproval("e40"), "ok");
+assert.strictEqual(await tg.checkApproval("e41"), "ok", "tap for another episode was lost");
+assert.strictEqual(await tg.checkApproval("e42"), "edit:make it shorter");
+assert.strictEqual(await tg.checkApproval("e41"), null, "approval must be consumed once");
+console.log("ok");

@@ -1,3 +1,11 @@
 data/
 .env
 node_modules/
+tech-shorts/node_modules/
+tech-shorts/out/
+tech-shorts/.cache/
+tech-shorts/public/audio/
+tech-shorts/public/data/
+tech-shorts/src/timing/
+tech-shorts/src/scenes/
+tests/last-result.json

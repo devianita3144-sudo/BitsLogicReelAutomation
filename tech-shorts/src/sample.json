@@ -1,0 +1,15 @@
+{ "e00": { "slug": "how-barcodes-work", "title": "How barcodes really work", "lines": [
+  "Every barcode you scan hides one surprising fact about how it works.",
+  "A scanner shines a thin red light across the black and white stripes.",
+  "Black stripes soak up the light. White gaps bounce it straight back.",
+  "The scanner doesn't see a picture. It just times the flashes.",
+  "Wide stripes, thin stripes, wide gaps: that timing turns into digits.",
+  "A standard [U P C|UPC] code holds twelve digits, and the last one is a check.",
+  "That check digit is math, so a smudged scan gets rejected instantly.",
+  "Here's the twist: the barcode never contains the price.",
+  "It only stores a number, like a name tag for the product.",
+  "The store's computer looks that number up and finds today's price.",
+  "That's why prices can change without reprinting a single label.",
+  "So the next time it beeps, you're hearing a quick database lookup.",
+  "And every beep starts the same way: a stripe, a gap, and a timer."
+] } }

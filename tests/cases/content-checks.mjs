@@ -1,0 +1,15 @@
+import assert from "node:assert";
+const R = new URL("../../", import.meta.url).pathname;
+const { contentIssues } = await import(R + "tech-shorts/scripts/lib/content-checks.mjs");
+const L = ["Every barcode hides one surprising fact.", "A scanner shines a thin red light.", "Black stripes soak up light.", "It stores only a number.", "The price lives in a database.", "That is why prices change."].map((t) => ({ text: t, words: t.split(" ").map((w, i) => ({ w, s: i * 0.4, e: i * 0.4 + 0.4 })) }));
+const ok = [{ type: "hook", text: "Every barcode hides one surprising fact" }, { type: "icon", icon: "screen", text: "A scanner shines a thin red light" }, { type: "stack", items: ["Black stripes", "soak up light"] }, { type: "hook", text: "It stores only a number" }, { type: "icon", icon: "cloud", text: "The price lives in a database" }, { type: "hook", text: "That is why prices change" }];
+assert.deepStrictEqual(contentIssues({ lines: L, scenes: ok }).filter((i) => i.severity === "error"), [], "a good plan must raise no errors");
+const bad = JSON.parse(JSON.stringify(ok));
+bad[1] = { type: "hook", text: "Quantum blockchain revolution now" };
+bad[2] = { type: "icon", icon: "wifi", text: "Black stripes soak up light" };
+bad[4] = { type: "bigNumber", number: "99%", label: "the price lives" };
+const kinds = contentIssues({ lines: L, scenes: bad }).map((i) => i.line + ":" + i.kind);
+for (const k of ["1:text-not-in-script", "2:icon-mismatch", "4:number-not-in-script"]) assert(kinds.includes(k), "missing " + k + " in " + kinds);
+const rep = JSON.parse(JSON.stringify(ok)); for (let i = 0; i < 4; i++) rep[i] = { type: "hook", text: L[i].text };
+assert(contentIssues({ lines: L, scenes: rep }).some((i) => i.kind === "repetitive-scenes"), "repetition not detected");
+console.log("ok");

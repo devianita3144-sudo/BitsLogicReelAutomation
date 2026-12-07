@@ -1,0 +1,18 @@
+import assert from "node:assert";
+const R = new URL("../../", import.meta.url).pathname;
+process.env.AGENT_RESEARCH_MODE = "auto"; delete process.env.YT_API_KEY;
+const vr = (id, t, v, cid, ch) => ({ videoRenderer: { videoId: id, title: { runs: [{ text: t }] }, viewCountText: { simpleText: v }, ownerText: { runs: [{ text: ch, navigationEndpoint: { browseEndpoint: { browseId: cid } } }] } } });
+const page = `<script>var ytInitialData = ${JSON.stringify({ c: [vr("v1", "How GPS works", "4.2M views", "UC_A", "TechA"), vr("v2", "Why SSDs wear", "120K views", "UC_B", "TechB")] })};</script>`;
+const feed = (views) => `<feed><title>Chan</title>${views.map((v, i) => `<entry><yt:videoId>x${i}</yt:videoId><title>Video ${i}</title><media:statistics views="${v}"/></entry>`).join("")}</feed>`;
+let down = false;
+globalThis.fetch = async (url) => { const u = String(url); if (down) return { ok: false, status: 429, text: async () => "" };
+  if (u.includes("/results?")) return { ok: true, text: async () => page };
+  if (u.includes("UC_A")) return { ok: true, text: async () => feed([1000, 1200, 900, 800, 50000, 1100]) };
+  if (u.includes("UC_B")) return { ok: true, text: async () => feed([500, 520, 480]) };
+  return { ok: false, status: 404, text: async () => "" }; };
+const A = await import(R + "agents.mjs"); const { runState } = await import(R + "lib/store.mjs");
+const s = runState("2097-01-01"); await A.research(s);
+assert.strictEqual(s.outliers.length, 1); assert.strictEqual(s.outliers[0].title, "Video 4");
+down = true; const s2 = runState("2097-01-02"); await A.research(s2);
+assert.strictEqual(s2.outliers.length, 0); assert(/falls back to the content map/.test(s2.log.at(-1)), "no graceful fallback");
+console.log("ok");

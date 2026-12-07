@@ -5,11 +5,11 @@
 //   node agent.mjs step <name>      run one agent on today's run (research hooks strategy script factcheck style video framecheck cover approval publish)
 //   node agent.mjs plan             only research -> fact-checked script, no video (cheap test)
 //   node agent.mjs approve <eNN>    approve without Telegram
-//   node agent.mjs replies | analytics | seed | status | login | telegram-id | schedule
+//   node agent.mjs replies | analytics | seed | summary | status | login | telegram-id | schedule
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import * as A from "./agents.mjs";
-import { runState, cfg, ROOT, contentMap, hookBank, lessons, posted, allRuns, currentRunId, newRunId } from "./lib/store.mjs";
+import { runState, cfg, ROOT, DATA, contentMap, hookBank, lessons, posted, allRuns, currentRunId, newRunId } from "./lib/store.mjs";
 import { work, costSoFar } from "./lib/llm.mjs";
 import * as yt from "./lib/youtube.mjs";
 import * as tg from "./lib/telegram.mjs";
@@ -49,12 +49,38 @@ async function pipeline(steps, id = currentRunId()) {
 async function applyEdit(s) {
   const note = s.editRequest;
   s.editRequest = null; s.asked = false; s.save();
+  if (A.hasEngine()) {
+    const dir = resolve(ROOT, cfg().video.project);
+    process.env.SCRIPTS_FILE = A.scriptsPath();
+    await work(`The creator asked for this change to episode ${s.episode}: "${note}".
+The video is built from the scene plan src/scenes/${s.episode}.json (scene types and fields: src/types.ts) and the script words in ${A.scriptsPath()}. Change the scene plan; change the words only if they asked for different words, and then rerun node scripts/make-voice.mjs ${s.episode} and node scripts/make-audio.mjs ${s.episode}. Then run node scripts/sheet.mjs ${s.episode} 36 and node scripts/check-frames.mjs ${s.episode}. Answer with one line saying what you changed.`,
+      { cwd: dir, tools: "Read,Edit,Write,Glob,Grep,Bash(node:*)", addDirs: [DATA] });
+    execFileSync("node", ["scripts/render.mjs", s.episode], { cwd: dir, stdio: "inherit" });
+    s.note("edit applied and re-rendered, asking again");
+    await A.approval(s);
+    return;
+  }
   await work(`The creator asked for this change to episode ${s.episode}: "${note}".
 Apply it in src/ep/${s.episode}.tsx (and in src/scripts.json only if they asked to change words; then also rerun node scripts/make-voice.mjs ${s.episode} and node scripts/make-audio.mjs). Run npx tsc --noEmit, then node scripts/sheet.mjs ${s.episode} 36 and check out/review/${s.episode}.jpg.`,
   { cwd: resolve(ROOT, cfg().video.project), tools: "Read,Edit,Write,Glob,Grep,Bash(node:*),Bash(npx tsc:*)" });
   execFileSync("node", ["scripts/render.mjs", s.episode], { cwd: resolve(ROOT, cfg().video.project), stdio: "inherit" });
   s.note("edit applied and re-rendered, asking again");
   await A.approval(s);
+}
+
+// Phone-friendly markdown of the latest run (GitHub job summary + Telegram): steps done, failure, topic, script, fact check, log tail.
+function summaryText() {
+  const last = allRuns().at(-1);
+  if (!last) return "No runs yet.";
+  const s = runState(last.replace(".json", ""));
+  const L = [`Run ${s.date}${A.testMode() ? " (TEST MODE: nothing public)" : ""}`,
+    `Done: ${s.done.join(" > ") || "-"}`, s.failed ? `FAILED at: ${s.failed}` : "No failure recorded"];
+  if (s.topic) L.push(`Topic: ${s.topic.topic} | ${s.topic.angle}`);
+  if (s.script) L.push(`Script: ${s.script.title}`, ...s.script.lines.map((l, i) => `${i}. ${l}`));
+  if (s.factcheck) L.push(`Fact check: ${s.factcheck.flags?.some((f) => f.severity === "major") ? "MAJOR FLAGS" : "passed"} (${s.factcheck.sources?.length || 0} sources)`);
+  if (s.manualUpload) L.push(`Upload pack: ${s.manualUpload}`);
+  L.push("Log:", ...s.log.slice(-8));
+  return L.join("\n");
 }
 
 const [cmd, arg] = process.argv.slice(2);
@@ -82,6 +108,7 @@ switch (cmd) {
   case "replies": await A.replies(); break;
   case "analytics": await A.analytics(); break;
   case "seed": A.seed(); break;
+  case "summary": { const t = summaryText(); console.log(t); if (arg === "--telegram") await tg.notify(t.slice(0, 3800)).catch((e) => console.log("telegram failed: " + e.message)); break; }
   case "login": await yt.login(); break;
   case "telegram-id": {
     const r = await (await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/getUpdates`)).json();

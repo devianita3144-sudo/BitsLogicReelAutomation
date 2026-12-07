@@ -6,7 +6,7 @@
 
  "research": {
   "mode": "browser",
-  "_mode": "browser = Claude opens YouTube in Chrome and reads the pages (no key). api = YouTube Data API (needs YT_API_KEY).",
+  "_mode": "browser = Claude opens YouTube in Chrome and reads the pages (no key). api = YouTube Data API (needs YT_API_KEY). rss = public search page + channel RSS feeds (no key, no Chrome). auto = api if YT_API_KEY exists, else rss.",
   "showBrowser": false,
   "_showBrowser": "true = you see the Chrome window while it researches",
   "_note": "Channels to always check. Leave empty and the agent discovers channels from the searches (saved in data/discovered-channels.json).",
@@ -29,8 +29,12 @@
  ],
 
  "video": {
-  "project": "../tech-shorts",
+  "project": "tech-shorts",
   "voice": "af_heart",
+  "tts": "auto",
+  "speed": 1,
+  "maxSeconds": 58,
+  "semanticReview": true,
   "maxFixRounds": 2
  },
 
@@ -40,6 +44,8 @@
   "notBefore": "2026-12-12",
   "_notBefore": "First day the agent may schedule (e08-e20 already fill the calendar up to 11 Dec). Each new video takes the next free day.",
   "_postTime": "Local time the video goes public. The reel uses 19:00 (when followers are most active). You chose 12:00 AM before.",
+  "testMode": true,
+  "_testMode": "true = nothing is uploaded or posted publicly (a hand-upload pack is written instead). Set false only when you are ready to go live.",
   "madeForKids": false,
   "requireApproval": true
  },
