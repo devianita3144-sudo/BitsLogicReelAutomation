@@ -1,0 +1,175 @@
+name: Apply fix 1
+
+# Fix for the first real GitHub run: applies a small patch on top of the branch ci-video-update, probes the natural (Kokoro) voice,
+# runs all tests and a full-size video test, and updates main only if everything passed. Test mode only: nothing goes to YouTube.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-fix
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      AGENT_TEST_MODE: "1"
+      REMOTE_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+      PATCH_SHA: 234818a6b22e3a63ac2502d5c12c269672ad2dffd069e8740bf83d1f35944499
+      EXPECTED_FILES: "5"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci-video-update
+          fetch-depth: 0
+
+      - name: Bring the branch up to date with main
+        run: |
+          git config user.name "update-bot"; git config user.email "update-bot@users.noreply.github.com"
+          git fetch origin main
+          git merge --no-edit origin/main
+
+      - name: Unpack the fix and check it is complete and undamaged
+        run: |
+          cat > fix.b64 <<'EOF_FIX_BLOB'
+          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
+          AAA=
+          EOF_FIX_BLOB
+          base64 -d fix.b64 | gunzip > fix.patch
+          echo "$PATCH_SHA  fix.patch" | sha256sum -c -
+
+      - name: Apply the fix and verify the file list
+        run: |
+          git apply --check fix.patch
+          git apply fix.patch
+          count=0; missing=0
+          while IFS=$'\t' read -r _ _ path; do count=$((count+1)); [ -e "$path" ] || { echo "MISSING: $path"; missing=1; }; done < <(git apply --numstat fix.patch)
+          echo "fix lists $count files (expected $EXPECTED_FILES)"
+          [ "$count" = "$EXPECTED_FILES" ] && [ "$missing" = 0 ]
+          rm -f fix.b64 fix.patch
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        run: |
+          npm ci --no-audit --no-fund
+          (cd tech-shorts && npm ci --no-audit --no-fund)
+          command -v ffmpeg >/dev/null || sudo apt-get install -y -q ffmpeg
+          sudo apt-get install -y -q espeak-ng
+
+      - name: Natural voice probe (Kokoro) - install, then make the sample voice
+        continue-on-error: true
+        run: |
+          cd tech-shorts
+          { npm install --no-save --no-audit --no-fund kokoro-js@1.2.1; echo "npm install exit code: $?"; } > /tmp/ci-kokoro-install.log 2>&1 || true
+          tail -25 /tmp/ci-kokoro-install.log
+          ls node_modules | grep -i -E "^kokoro|onnxruntime" | head || true
+          { TTS=kokoro node scripts/make-voice.mjs e00; echo "make-voice exit code: $?"; } > /tmp/ci-kokoro-voice.log 2>&1 || true
+          tail -25 /tmp/ci-kokoro-voice.log
+
+      - name: Tests (mock Claude, small test renders, test mode)
+        id: tests
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          node tests/run.mjs 2>&1 | tee /tmp/ci-tests.log
+
+      - name: Real video test (full size 1080x1920 with voice, music, captions)
+        id: smoke
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          (cd tech-shorts && node scripts/smoke.mjs) 2>&1 | tee /tmp/ci-smoke.log
+
+      - name: Secret scan
+        run: bash scripts/scan-secrets.sh . tech-shorts/out
+
+      - name: Save the branch; update main only if everything passed
+        run: |
+          git add -A
+          git diff --cached --quiet || git commit -q -m "Fix 1: hooks stage guard, deterministic pipeline tests, hooks test"
+          git push origin HEAD:ci-video-update
+          if [ "${{ steps.tests.outcome }}" = success ] && [ "${{ steps.smoke.outcome }}" = success ]; then
+            git push origin HEAD:main && echo "main updated"
+          else
+            echo "main NOT updated (tests: ${{ steps.tests.outcome }}, video test: ${{ steps.smoke.outcome }})"
+          fi
+
+      - name: Publish report to the ci-report branch (always)
+        if: always()
+        run: |
+          R=$(mktemp -d); mkdir -p "$R/fix1"
+          cp /tmp/ci-*.log tests/last-result.json "$R/fix1/" 2>/dev/null || true
+          cp tech-shorts/out/*.json tech-shorts/out/review/*.jpg tech-shorts/out/*-cover.jpg "$R/fix1/" 2>/dev/null || true
+          find tech-shorts/out -maxdepth 1 -name '*.mp4' -size -30M -exec cp {} "$R/fix1/" \; 2>/dev/null || true
+          bash scripts/scan-secrets.sh "$R" || { rm -rf "$R/fix1"; mkdir -p "$R/fix1"; echo "report removed: secret scan failed" > "$R/fix1/README.txt"; }
+          git -C "$R" init -q -b ci-report
+          git -C "$R" config user.name ci-report; git -C "$R" config user.email ci-report@users.noreply.github.com
+          git -C "$R" add -A; git -C "$R" commit -q -m "fix1 report $(date -u +%FT%TZ)"
+          git -C "$R" push -q -f "$REMOTE_URL" HEAD:ci-report
+
+      - name: Verdict
+        run: |
+          echo "tests: ${{ steps.tests.outcome }}   real video test: ${{ steps.smoke.outcome }}"
+          [ "${{ steps.tests.outcome }}" = success ] && [ "${{ steps.smoke.outcome }}" = success ]
