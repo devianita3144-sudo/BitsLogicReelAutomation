@@ -1,0 +1,14 @@
+import assert from "node:assert";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+const R = new URL("../../", import.meta.url).pathname;
+process.env.AGENT_TEST_MODE = "1";
+const A = await import(R + "agents.mjs"); const { runState, DATA } = await import(R + "lib/store.mjs");
+const s = runState("2099-03-01");
+s.outliers = [{ id: "x1", title: "How GPS really works", channel: "TechA", views: 4200000, multiple: 9.1, description: "" }];
+await A.hooks(s);
+const bank = JSON.parse(readFileSync(join(DATA, "hook-bank.json"), "utf8"));
+assert(bank.length >= 3 && bank.every((h) => h.hook && h.topic && h.sourceTitle === "How GPS really works"), "hooks not saved correctly");
+const map = JSON.parse(readFileSync(join(DATA, "content-map.json"), "utf8"));
+assert(map.some((m) => m.topic === "barcode scanning" && m.status === "proven"), "topics from hooks not added to the content map");
+console.log("ok");

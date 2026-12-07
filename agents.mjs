@@ -178,7 +178,7 @@ export async function hooks(s) {
     bank: bank.slice(-40).map((b) => "- " + b.hook).join("\n") || "(empty)" }), {
     schema: { type: "object", required: ["hooks"], properties: { hooks: { type: "array", items: { type: "object", required: ["hook", "type", "sourceTitle", "topic"],
       properties: { hook: { type: "string" }, type: { type: "string" }, sourceTitle: { type: "string" }, topic: { type: "string", description: "the underlying topic, 2-6 words" } } } } } } });
-  const add = r.hooks.map((h) => { const o = s.outliers.find((x) => x.title === h.sourceTitle) || {}; return { ...h, views: o.views, multiple: o.multiple, added: s.date }; });
+  const add = (r.hooks || []).filter((h) => h && h.hook && h.topic).map((h) => { const o = s.outliers.find((x) => x.title === h.sourceTitle) || {}; return { ...h, views: o.views, multiple: o.multiple, added: s.date }; });
   hookBank.set([...bank, ...add]);
   const map = contentMap.get();
   for (const h of add) if (!map.some((m) => m.topic.toLowerCase() === h.topic.toLowerCase()))

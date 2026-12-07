@@ -3,7 +3,7 @@ import assert from "node:assert";
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 const R = new URL("../../", import.meta.url).pathname;
-process.env.AGENT_TEST_MODE = "1"; process.env.YT_REFRESH_TOKEN = "fake-refresh"; process.env.YT_CLIENT_ID = "id"; process.env.YT_CLIENT_SECRET = "sec"; process.env.YT_API_KEY = "";
+process.env.AGENT_RESEARCH_MODE = "rss"; process.env.AGENT_TEST_MODE = "1"; process.env.YT_REFRESH_TOKEN = "fake-refresh"; process.env.YT_CLIENT_ID = "id"; process.env.YT_CLIENT_SECRET = "sec"; process.env.YT_API_KEY = "";
 process.env.TELEGRAM_BOT_TOKEN = "tok"; process.env.TELEGRAM_CHAT_ID = "1";
 const sent = [], calls = [];
 const day = 864e5, iso = (n) => new Date(Date.now() - n * day).toISOString();

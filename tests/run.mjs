@@ -8,18 +8,18 @@ import assert from "node:assert";
 const ROOT = new URL("..", import.meta.url).pathname;
 const sh = (cmd, args, env = {}, cwd = ROOT) => spawnSync(cmd, args, { cwd, env: { ...process.env, ...env }, encoding: "utf8", maxBuffer: 1 << 26 });
 chmodSync(join(ROOT, "tests/fake-claude/claude"), 0o755);
-const base = { PATH: join(ROOT, "tests/fake-claude") + ":" + process.env.PATH, AGENT_TEST_MODE: "1", AGENT_RESEARCH_MODE: "auto", TTS: "espeak", RENDER_SCALE: "0.25", YT_API_KEY: "", TELEGRAM_BOT_TOKEN: "", TELEGRAM_CHAT_ID: "" };
+const base = { PATH: join(ROOT, "tests/fake-claude") + ":" + process.env.PATH, AGENT_TEST_MODE: "1", AGENT_RESEARCH_MODE: "api", TTS: "espeak", RENDER_SCALE: "0.25", YT_API_KEY: "", TELEGRAM_BOT_TOKEN: "", TELEGRAM_CHAT_ID: "" };
 const results = [];
 async function test(name, fn) {
   const t0 = Date.now();
   try { await fn(); results.push({ name, status: "PASS", s: Math.round((Date.now() - t0) / 1000) }); }
-  catch (e) { results.push({ name, status: "FAIL", s: Math.round((Date.now() - t0) / 1000), why: String(e.message).split("\n")[0].slice(0, 300) }); }
-  const r = results.at(-1); console.log(`${r.status}  ${name} (${r.s}s)${r.why ? "\n      " + r.why : ""}`);
+  catch (e) { results.push({ name, status: "FAIL", s: Math.round((Date.now() - t0) / 1000), why: String(e.message).slice(0, 1500) }); }
+  const r = results.at(-1); console.log(`${r.status}  ${name} (${r.s}s)${r.why ? "\n      " + r.why.split("\n").slice(0, 6).join("\n      ") : ""}`);
 }
 const reset = () => { for (const d of ["data", "tech-shorts/out", "tech-shorts/src/scenes", "tech-shorts/src/timing", "tech-shorts/public/data"]) rmSync(join(ROOT, d), { recursive: true, force: true });
   writeFileSync(join(ROOT, "tech-shorts/src/episodes.generated.json"), "[]"); };
 const lastRun = () => { const d = join(ROOT, "data/runs"); const f = readdirSync(d).sort().at(-1); return JSON.parse(readFileSync(join(d, f), "utf8")); };
-const must = (r, what) => assert.strictEqual(r.status, 0, `${what} exited ${r.status}: ${(r.stderr || r.stdout).slice(-400)}`);
+const must = (r, what) => assert.strictEqual(r.status, 0, `${what} exited ${r.status}: ${(r.stderr || r.stdout).slice(-1200)}`);
 
 await test("syntax: every .mjs file parses", () => {
   const files = sh("git", ["ls-files", "-co", "--exclude-standard", "*.mjs"]).stdout.split("\n").filter(Boolean);
@@ -30,6 +30,7 @@ for (const [label, file, runner] of [["unit: content checks catch invented text,
   ["unit: key-free research finds outliers and survives YouTube being unreachable (fixtures)", "research-rss.mjs", "node"],
   ["unit: Telegram approvals are never lost between episodes (mocked Telegram)", "telegram-inbox.mjs", "node"],
   ["unit: replies drafted (not posted), 3-day analytics, hit->remix, flop->lesson, Telegram alerts, own-channel stats (mocked)", "stages-12-14.mjs", "node"],
+  ["unit: hooks stage works when research finds real outliers (mock Claude), and ignores malformed hooks", "hooks-stage.mjs", "node"],
   ["safety: upload / reply / thumbnail are refused in test mode", "testmode-guard.mjs", "node"],
   ["safety: secret scanner flags keys/tokens and passes clean data", "secret-scan.sh", "bash"],
   ["quality: final video check rejects a bad MP4 (wrong size, no audio)", "verify-bad-video.sh", "bash"]]) {

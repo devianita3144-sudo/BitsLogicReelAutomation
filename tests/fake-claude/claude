@@ -11,7 +11,7 @@ let inp=""; process.stdin.on("data",d=>inp+=d); process.stdin.on("end",()=>{
  else if(schema.includes('"line"') && schema.includes('"ok"')) so={lines:[{line:2,ok:false,problem:"icon does not match",scene:{type:"hook",text:"Black stripes soak up the light"}},{line:3,ok:true}]};
  else if(schema.includes('"replies"')) { const ids=[...inp.matchAll(/\[([\w-]+)\]/g)].map(m=>m[1]); so={replies:ids.map((id,i)=>({id,skip:i===1,reply:"Thanks for watching!"}))}; }
  else if(schema.includes('"lesson"')) so={lesson:"Open with the surprising fact, not the question."};
- else if(schema.includes('"hooks"')) so={hooks:[{hook:"You never see the price in a barcode",type:"Fact"},{hook:"A barcode is just a timer",type:"Claim"},{hook:"The scanner reads white, not black",type:"Twist"}]};
+ else if(schema.includes('"hooks"')) { const m=inp.match(/^- "(.*?)" \(/m); const src=m?m[1]:"Source video"; so={hooks:[{hook:"You never see the price in a barcode",type:"Fact",sourceTitle:src,topic:"barcode scanning"},{hook:"A barcode is just a timer",type:"Claim",sourceTitle:src,topic:"barcode timing"},{hook:"The scanner reads white, not black",type:"Twist",sourceTitle:src,topic:"scanner light"}]}; }
  else if(schema.includes('"twist"')) so={topic:"How barcodes actually work",angle:"laser reads gaps",twist:"it reads white, not black",why:"proven 10M"};
  else if(schema.includes('"slug"')) so={slug:"how-barcodes-work",title:"How do barcodes work?",lines:SAMPLE};
  else if(schema.includes('"flags"')) so={pass:true,flags:[],sources:["https://example.org"]};
