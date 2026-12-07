@@ -31,6 +31,7 @@ for (const [label, file, runner] of [["unit: content checks catch invented text,
   ["unit: Telegram approvals are never lost between episodes (mocked Telegram)", "telegram-inbox.mjs", "node"],
   ["unit: replies drafted (not posted), 3-day analytics, hit->remix, flop->lesson, Telegram alerts, own-channel stats (mocked)", "stages-12-14.mjs", "node"],
   ["unit: hooks stage works when research finds real outliers (mock Claude), and ignores malformed hooks", "hooks-stage.mjs", "node"],
+  ["voice: Kokoro loader works, and a broken Kokoro clip falls back to espeak for that line (stub engine)", "kokoro-loader.sh", "bash"],
   ["safety: upload / reply / thumbnail are refused in test mode", "testmode-guard.mjs", "node"],
   ["safety: secret scanner flags keys/tokens and passes clean data", "secret-scan.sh", "bash"],
   ["quality: final video check rejects a bad MP4 (wrong size, no audio)", "verify-bad-video.sh", "bash"]]) {
